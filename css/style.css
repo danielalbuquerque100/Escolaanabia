@@ -191,3 +191,4 @@ button:focus-visible { outline: 4px solid #4b7bff; outline-offset: 3px; }
 .pbox details { margin-top: 12px; background: #fff7ec; border-radius: 12px; padding: 10px 14px; }
 .pbox summary { cursor: pointer; }
 .pbox ol { padding-left: 20px; margin: 8px 0 0; }
+.pbox textarea { display: block; width: 100%; margin-top: 6px; font: 13px/1.3 ui-monospace, monospace; padding: 10px 12px; border: 2px solid var(--edge); border-radius: 12px; word-break: break-all; resize: vertical; }

@@ -122,7 +122,7 @@ async function run() {
     const g = await page.$('[data-gear]'); const box = await g.boundingBox();
     await page.mouse.move(box.x + 10, box.y + 10); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up();
     await page.waitForSelector('.scr.parents'); await snap('7-adulto');
-    await page.fill('#p-name', 'Ana'); await page.check('#p-unlock');
+    await page.check('#p-unlock');
     await page.click('[data-home]'); await page.waitForSelector('.scr.home');
     await page.click('[data-w="ler"]'); await page.waitForSelector('.scr.map');
     check(!(await page.$('.node.locked')), `${dev.name}: "liberar tudo" não liberou`);

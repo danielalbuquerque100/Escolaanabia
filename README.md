@@ -47,7 +47,7 @@ Arquivos estáticos, sem build e sem dependências.
 index.html, css/style.css
 js/data.js      conteúdo (unidades fônicas, frases, inglês, figurinhas)
 js/lessons.js   gera os exercícios a partir do conteúdo
-js/app.js       telas, voz, sons, progresso (localStorage)
+js/app.js       telas, voz, sons, progresso (localStorage + IndexedDB + cookie)
 sw.js, manifest.webmanifest, icons/   PWA / offline
 tests/validate.mjs   confere o conteúdo (decodabilidade) e 33 mil exercícios gerados
 tests/play.mjs       joga as 143 lições no navegador (celular e tablet) e confere o layout
@@ -56,5 +56,6 @@ tests/play.mjs       joga as 143 lições no navegador (celular e tablet) e conf
 - Rodar local: `python3 -m http.server` e abrir `http://localhost:8000`.
 - Testes: `node tests/validate.mjs` e `node tests/play.mjs` (precisa do Playwright).
 - `?fast=1` na URL desliga voz e esperas (usado pelos testes).
-- O progresso fica só no aparelho (`localStorage`, chave `escola.v1`). Nada é enviado para servidor.
+- O progresso fica no aparelho, gravado em três lugares (`localStorage` `escola.v1`, IndexedDB `escola` e cookie `escola_bk`); ao abrir, o app junta os três (estrelas pelo máximo, figurinhas pela união), então se o navegador apagar um, os outros recuperam. Dentro do Claude (artifact), também vai para o banco privado do artifact, que segue a conta. Na Área do adulto há um **código de backup** para copiar e colar em outro aparelho. Nada é enviado a servidor próprio.
+- Para o navegador não apagar nada (o Safari pode limpar sites sem visita por 7 dias), use "Adicionar à tela de início".
 - Ao publicar mudanças, troque `CACHE` em `sw.js` (ex.: `escola-v2`) para os aparelhos baixarem a versão nova.

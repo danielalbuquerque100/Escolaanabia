@@ -1,0 +1,1 @@
+window.ESCOLA_AUDIO = {};

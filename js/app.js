@@ -11,9 +11,93 @@
   /* ---------- estado ---------- */
   const KEY = 'escola.v1';
   const DEF = { name: '', upper: true, rate: 1, unlockAll: false, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 }, greeted: false };
-  let S = load();
-  function load() { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* modo privado: segue sem salvar */ } }
+  /* Progresso guardado em vários lugares ao mesmo tempo (localStorage, IndexedDB, cookie e, dentro do
+     Claude, o banco do artifact). Ao abrir, junta tudo: estrelas pelo máximo, figurinhas pela união.
+     Assim, se o navegador apagar um dos lugares, o progresso volta pelos outros. */
+  const fresh = () => JSON.parse(JSON.stringify(DEF));
+  const parse = s => { try { const o = typeof s === 'string' ? JSON.parse(s) : s; return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
+  function merge(a, b) {
+    if (!b) return a; if (!a) return Object.assign(fresh(), b);
+    let [old, neu] = (a.t || 0) >= (b.t || 0) ? [b, a] : [a, b];
+    const out = Object.assign(fresh(), old, neu);
+    const wiped = neu.reset && neu.reset >= (old.t || 0); // 'Apagar todo o progresso' vale sobre cópias antigas
+    if (wiped) old = Object.assign({}, old, { stars: {}, stickers: [], streak: neu.streak, today: neu.today });
+    out.stars = Object.assign({}, old.stars);
+    for (const [k, v] of Object.entries(neu.stars || {})) out.stars[k] = Math.max(out.stars[k] || 0, v || 0);
+    out.stickers = [...new Set([...(neu.stickers || []), ...(old.stickers || [])])];
+    const sl = x => (x && x.streak && x.streak.last) || '';
+    out.streak = Object.assign({}, sl(a) >= sl(b) ? a.streak : b.streak);
+    out.today = Object.assign({}, ((a.today || {}).date || '') >= ((b.today || {}).date || '') ? a.today : b.today);
+    if (out.today && b.today && a.today && a.today.date === b.today.date) out.today.n = Math.max(a.today.n || 0, b.today.n || 0);
+    if (wiped) { out.streak = Object.assign({}, neu.streak); out.today = Object.assign({}, neu.today); }
+    out.greeted = !!(a.greeted || b.greeted);
+    out.t = Math.max(a.t || 0, b.t || 0);
+    return out;
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /* código compacto (figurinhas viram números) para cookie e backup */
+  function pack(s) {
+    const o = Object.assign({}, s, { stickers: (s.stickers || []).map(x => D.STICKERS.indexOf(x)).filter(i => i >= 0) });
+    return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unpack(code) {
+    try {
+      const b = String(code).trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+      const o = JSON.parse(decodeURIComponent(escape(atob(b))));
+      if (!o || typeof o !== 'object' || typeof o.stars !== 'object') return null;
+      o.stickers = (o.stickers || []).map(i => typeof i === 'number' ? D.STICKERS[i] : i).filter(Boolean);
+      return o;
+    } catch (e) { return null; }
+  }
+  const Store = (() => {
+    const CK = 'escola_bk';
+    const ls = { get: () => { try { return parse(localStorage.getItem(KEY)); } catch (e) { return null; } },
+      set: v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } } };
+    const ck = { get: () => { const m = document.cookie.match(/(?:^|;\s*)escola_bk=([^;]*)/); return m ? unpack(m[1]) : null; },
+      set: v => { try { const c = pack(v); if (c.length < 3900) document.cookie = `${CK}=${c};max-age=315360000;path=/;SameSite=Lax${location.protocol === 'https:' ? ';Secure' : ''}`; } catch (e) { } } };
+    let dbp = null;
+    const idb = () => dbp || (dbp = new Promise(res => {
+      try { const r = indexedDB.open('escola', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null); setTimeout(() => res(null), 3000);
+      } catch (e) { res(null); } }));
+    const ix = {
+      get: () => idb().then(db => db && new Promise(res => { try { const q = db.transaction('kv').objectStore('kv').get(KEY); q.onsuccess = () => res(parse(q.result)); q.onerror = () => res(null); } catch (e) { res(null); } })),
+      set: v => idb().then(db => { try { db && db.transaction('kv', 'readwrite').objectStore('kv').put(JSON.stringify(v), KEY); } catch (e) { } }),
+    };
+    /* banco do artifact (quando o app roda dentro do Claude): segue a conta, não o aparelho */
+    let cloud = null;
+    const cloudP = (async () => {
+      try {
+        if (!window.claude || typeof window.claude.use !== 'function') return null;
+        const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+        if (!db || !user) return null;
+        const id = await user.id(); if (!id) return null;
+        const doc = db.doc(`data/users/${id}/progress`);
+        return cloud = { get: async () => { const s = await doc.get(); return s && s.exists && !(s.metadata && s.metadata.fromCache) ? parse((s.data() || {}).state) : null; },
+          set: v => doc.set({ state: JSON.stringify(v), t: v.t || 0 }).catch(() => { }) };
+      } catch (e) { return null; }
+    })();
+    let timer = 0;
+    return {
+      load: () => merge(ls.get(), ck.get()) || fresh(),
+      save(v) {
+        v.t = Date.now(); ls.set(v); ck.set(v);
+        clearTimeout(timer); timer = setTimeout(() => { ix.set(v); cloud && cloud.set(v); }, 300);
+      },
+      /* fontes lentas: chama back(estado) se acharem progresso que não estava aqui */
+      async sync(cur, back) {
+        let m = cur;
+        m = merge(m, await ix.get().catch(() => null));
+        const c = await Promise.race([cloudP, new Promise(r => setTimeout(() => r(null), 15000))]);
+        if (c) m = merge(m, await c.get().catch(() => null));
+        if (!same(m, cur)) back(m);
+        this.save(m);
+      },
+      persist: () => { try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } },
+    };
+  })();
+  let S = Store.load();
+  function save() { Store.save(S); }
   const dstr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const todayStr = () => dstr(new Date());
   function todayN() { if (S.today.date !== todayStr()) S.today = { date: todayStr(), n: 0 }; return S.today.n; }
@@ -61,13 +145,36 @@
     let worked = false, tries = 0;
     function failed() { tries++; if (!worked && tries >= 2) document.dispatchEvent(new Event('novoice')); }
     if (!synth && !FAST) setTimeout(() => document.dispatchEvent(new Event('novoice')), 0);
-    function stop() { tok++; if (synth) try { synth.cancel(); } catch (e) { /* ignore */ } }
-    // iPhone/iPad só liberam a voz se a primeira fala começar dentro do toque: chamar no clique, sem esperar nada.
-    function unlock() {
-      if (!synth || FAST) return;
-      try { synth.cancel(); synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'pt-BR'; synth.speak(u); } catch (e) { /* ignore */ }
+    // Áudios gravados (voz humana sintética de alta qualidade): frase → arquivo. O que não tiver áudio usa a voz do aparelho.
+    const CLIPS = window.ESCOLA_AUDIO || {};
+    const audio = typeof Audio !== 'undefined' ? new Audio() : null;
+    if (audio) audio.preload = 'auto';
+    const keyOf = it => it.l + '|' + it.t.trim();
+    // Cada frase vira um trecho: assim uma frase gravada pode ser reaproveitada em qualquer lugar.
+    const split = seq => seq.flatMap(it => String(it.t).split(/(?<=[.!?])\s+/).filter(x => x.trim()).map(t => ({ ...it, t: t.trim() })));
+    if (FAST) window.__said = [];
+    function stop() {
+      tok++;
+      if (synth) try { synth.cancel(); } catch (e) { /* ignore */ }
+      if (audio) try { audio.pause(); } catch (e) { /* ignore */ }
     }
-    function one(it) {
+    // iPhone/iPad só liberam som e voz se começarem dentro do toque: chamar no clique, sem esperar nada.
+    const SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAykAWlpaWlpaWlpaWlpaWlpaWnt7e3t7e3t7e3t7e3t7e3t7nJycnJycnJycnJycnJycnL29vb29vb29vb29vb29vb293t7e3t7e3t7e3t7e3t7e3t7/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCowAAAAAAAAMpso+sIAAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=';
+    function unlock() {
+      if (FAST) return;
+      if (audio) try { audio.src = SILENT; const p = audio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+      if (synth) try { synth.cancel(); synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'pt-BR'; synth.speak(u); } catch (e) { /* ignore */ }
+    }
+    function clip(file) {
+      return new Promise(res => {
+        let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(t); audio.onended = audio.onerror = null; res(ok); };
+        const t = setTimeout(() => fin(true), 15000);
+        audio.onended = () => fin(true); audio.onerror = () => fin(false);
+        try { audio.src = file; audio.playbackRate = S.rate || 1; const p = audio.play(); if (p && p.catch) p.catch(() => fin(false)); } catch (e) { fin(false); }
+      });
+    }
+    function tts(it) {
+      if (!synth) return Promise.resolve();
       return new Promise(res => {
         const u = new SpeechSynthesisUtterance(it.t); const isEn = it.l === 'en';
         u.lang = isEn ? 'en-US' : 'pt-BR'; const vo = isEn ? v.en : v.pt; if (vo) u.voice = vo;
@@ -81,12 +188,19 @@
         try { if (synth.paused) synth.resume(); synth.speak(u); } catch (e) { fin(false); }
       });
     }
+    async function one(it) {
+      const f = CLIPS[keyOf(it)];
+      if (f && audio && await clip(f)) return;
+      await tts(it);
+    }
     async function speak(seq) {
       const was = synth && (synth.speaking || synth.pending);
       stop(); const my = tok;
-      if (!seq || !seq.length || FAST || !synth) return;
+      if (!seq || !seq.length) return;
+      const items = split(seq);
+      if (FAST) { items.forEach(it => window.__said.push(keyOf(it))); return; }
       if (was) { await wait(80); if (my !== tok) return; } // Chrome às vezes descarta a fala logo após cancelar
-      for (const it of seq) { if (my !== tok) return; await one(it); }
+      for (const it of items) { if (my !== tok) return; await one(it); }
     }
     return { speak, stop, unlock, repick: pickAll, voices: lang => (v.list || []).filter(x => (x.lang || '').toLowerCase().replace('_', '-').startsWith(lang)), ok: () => worked, info: () => ({ any: !!synth, pt: v.pt && v.pt.name, en: v.en && v.en.name, all: synth ? synth.getVoices().length : 0 }) };
   })();
@@ -135,14 +249,14 @@
     for (let i = 0; i < 28; i++) { const s = document.createElement('span'); s.textContent = bits[rnd(bits.length)]; s.style.left = rnd(100) + '%'; s.style.animationDelay = (rnd(80) / 100) + 's'; s.style.fontSize = (18 + rnd(26)) + 'px'; box.appendChild(s); }
     document.body.appendChild(box); setTimeout(() => box.remove(), 3200);
   }
-  const hi = () => (S.name ? `, ${S.name}` : '');
+  const hi = () => ''; // o nome não entra na fala: misturaria a voz gravada com a do aparelho
 
   /* ---------- início ---------- */
   function start() {
     screen('start', `
       <div class="owl big">🦉</div>
       <button class="go" data-go aria-label="Começar">▶</button>`);
-    on('[data-go]', () => { Voice.unlock(); Sfx.ok(); home(true); });
+    on('[data-go]', () => { Voice.unlock(); Store.persist(); Sfx.ok(); home(true); });
   }
 
   /* ---------- casa ---------- */
@@ -400,7 +514,6 @@
         <section><h2>Progresso</h2><ul>${prog}</ul>
           <p>Sequência: ${S.streak.count} dia(s) · Hoje: ${todayN()} lição(ões) · Figurinhas: ${S.stickers.length}</p></section>
         <section><h2>Ajustes</h2>
-          <label>Nome da criança (a Lila fala o nome) <input id="p-name" value="${S.name.replace(/"/g, '&quot;')}" maxlength="24" autocomplete="off"></label>
           <label>Velocidade da voz <input id="p-rate" type="range" min="0.7" max="1.2" step="0.05" value="${S.rate}"></label>
           <label class="chk"><input id="p-upper" type="checkbox" ${S.upper ? 'checked' : ''}> Palavras em LETRA MAIÚSCULA (desmarque quando ela já ler bem)</label>
           <label class="chk"><input id="p-unlock" type="checkbox" ${S.unlockAll ? 'checked' : ''}> Liberar todas as lições (pular o que ela já sabe)</label>
@@ -422,22 +535,36 @@
           <li><b>Inglês</b> é só de ouvido (sem texto), para não confundir com as letras do português.</li>
           <li>Errar não tem punição: a pergunta volta no fim da lição até acertar.</li>
           <li>O que mais acelera: sentar 5 minutos com ela, pedir para ela ler em voz alta e comemorar junto.</li>
-          <li>O progresso fica salvo só neste aparelho/navegador.</li></ul></section>
+          <li>Abra sempre pelo mesmo endereço e, se puder, use "Adicionar à tela de início": assim o navegador não apaga o progresso.</li></ul></section>
+        <section><h2>Guardar o progresso</h2>
+          <p>O progresso fica salvo sozinho neste aparelho. Para garantir (ou levar para outro aparelho), copie este código e guarde numa mensagem para você mesmo:</p>
+          <textarea id="p-code" readonly rows="3"></textarea>
+          <p><button class="btn" id="p-copy">📋 Copiar código</button></p>
+          <p>Para recuperar, cole um código aqui (o progresso é somado, nada se perde):</p>
+          <textarea id="p-in" rows="3" placeholder="cole o código aqui"></textarea>
+          <p><button class="btn" id="p-restore">♻️ Recuperar progresso</button> <small id="p-msg"></small></p></section>
         <section><button class="btn danger" id="p-reset">Apagar todo o progresso</button></section>
       </main>`);
     const $ = id => app.querySelector(id);
-    $('#p-name').oninput = e => { S.name = e.target.value.trim(); save(); };
     $('#p-rate').oninput = e => { S.rate = +e.target.value; save(); };
     $('#p-upper').onchange = e => { S.upper = e.target.checked; save(); };
     $('#p-unlock').onchange = e => { S.unlockAll = e.target.checked; save(); };
     $('#p-vpt').onchange = e => { S.vPt = e.target.value; save(); Voice.repick(); Voice.speak([pt('Oi! Eu sou a Lila. Má, mê, mi, mô, mu. Macaco.')]); };
     $('#p-ven').onchange = e => { S.vEn = e.target.value; save(); Voice.repick(); Voice.speak([{ t: 'Hello! The cat is happy.', l: 'en' }]); };
+    $('#p-code').value = pack(S);
+    $('#p-copy').onclick = () => { const t = $('#p-code'); t.select(); const ok = () => { $('#p-copy').textContent = '✅ Copiado'; };
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t.value).then(ok, () => { try { document.execCommand('copy'); ok(); } catch (e) { } }) : (document.execCommand('copy'), ok())); };
+    $('#p-restore').onclick = () => { const o = unpack($('#p-in').value); const m = $('#p-msg');
+      if (!o) { m.textContent = 'Código inválido. Confira se copiou ele inteiro.'; return; }
+      o.t = Date.now() + 1; delete o.reset; // o código colado vale mais que um 'apagar' anterior
+      S = merge(S, o); delete S.reset; save(); m.textContent = `✅ Recuperado: ${Object.keys(S.stars).length} lições com estrela, ${S.stickers.length} figurinhas.`; $('#p-code').value = pack(S); };
     $('#p-test').onclick = () => Voice.speak([pt('Oi! Eu sou a Lila. Má, mê, mi, mô, mu.'), { t: 'Hello! The cat is happy.', l: 'en' }]);
-    $('#p-reset').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'Tem certeza? Toque de novo para apagar'; return; } { S = Object.assign({}, DEF, { name: S.name, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 } }); save(); home(); } };
+    $('#p-reset').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'Tem certeza? Toque de novo para apagar'; return; } { S = Object.assign({}, DEF, { name: S.name, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 }, reset: Date.now() }); save(); home(); } };
     on('[data-home]', () => home());
   }
 
+  Store.sync(S, m => { S = m; if (/\bhome\b/.test(app.className)) home(); });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !FAST) navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.ESCOLA_APP = { parents, state: () => S };
+  window.ESCOLA_APP = { parents, state: () => S, save: () => save(), pack, unpack, merge };
   start();
 })();
