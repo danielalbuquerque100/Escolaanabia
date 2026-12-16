@@ -1,0 +1,133 @@
+/* Conteúdo pedagógico. Sem lógica aqui: só dados.
+   Leitura: sequência fônica. Cada unidade só usa letras e padrões já ensinados
+   (tests/validate.mjs confere isso). Formato das palavras: sí-la-bas|emoji */
+(function (G) {
+  'use strict';
+
+  const R = [
+    { t: 'AEIOU', big: 'A E I O U', letters: 'aeiou', feat: [],
+      vowels: [['A', '🐝', 'abelha'], ['E', '🐘', 'elefante'], ['I', '🏝️', 'ilha'], ['O', '🥚', 'ovo'], ['U', '🍇', 'uva']],
+      sylls: 'a e i o u', words: 'oi|👋 eu|🙋 au|🐶 ai|🤕 u-au|🤩' },
+    { t: 'M', name: 'eme', anchor: '🐵 macaco', letters: 'm', sylls: 'ma me mi mo mu',
+      words: 'mei-a|🧦 mi-au|😺 a-mo|😍 ma-ma|🍼 mi-mo|🎁' },
+    { t: 'P', name: 'pê', anchor: '🦆 pato', letters: 'p', sylls: 'pa pe pi po pu',
+      words: 'pi-pa|🪁 ma-pa|🗺️ pai|👨 pé|🦶 pi-a|🚰 pu-ma|🐆' },
+    { t: 'L', name: 'ele', anchor: '🦁 leão', letters: 'l', sylls: 'la le li lo lu',
+      words: 'lu-a|🌙 ma-la|🧳 lu-pa|🔎 le-o-a|🦁 e-la|👧 e-le|👦 mo-la|🌀' },
+    { t: 'T', name: 'tê', anchor: '🐢 tartaruga', letters: 't', sylls: 'ta te ti to tu',
+      words: 'pa-to|🦆 la-ta|🥫 lei-te|🥛 to-ma-te|🍅 mo-to|🏍️ tei-a|🕸️ ma-to|🌿' },
+    { t: 'B', name: 'bê', anchor: '⚽ bola', letters: 'b', sylls: 'ba be bi bo bu',
+      words: 'bo-la|⚽ bo-lo|🎂 be-bê|👶 boi|🐂 bo-ta|🥾 lo-bo|🐺 ba-ta-ta|🥔 ba-la|🍬' },
+    { t: 'D', name: 'dê', anchor: '🎲 dado', letters: 'd', sylls: 'da de di do du',
+      words: 'da-do|🎲 de-do|☝️ mo-e-da|🪙 di-a|🌞 bo-de|🐐 da-ta|📅' },
+    { t: 'N', name: 'ene', anchor: '🚢 navio', letters: 'n', sylls: 'na ne ni no nu',
+      words: 'ba-na-na|🍌 bo-né|🧢 pe-na|🪶 pi-a-no|🎹 pe-pi-no|🥒 me-ni-no|🧒 pa-ne-la|🥘' },
+    { t: 'F', name: 'efe', anchor: '🧚 fada', letters: 'f', sylls: 'fa fe fi fo fu',
+      words: 'fa-da|🧚 fi-ta|🎀 fo-to|📷 bi-fe|🥩 te-le-fo-ne|📞 fo-ne|🎧' },
+    { t: 'V', name: 'vê', anchor: '🐄 vaca', letters: 'v', sylls: 'va ve vi vo vu',
+      words: 'u-va|🍇 ve-la|🕯️ o-vo|🥚 lu-va|🧤 na-vi-o|🚢 vo-vó|👵 vo-vô|👴 no-ve|9️⃣ ne-ve|❄️ vi-o-li-no|🎻' },
+    { t: 'S', name: 'esse', anchor: '🐸 sapo', letters: 's', sylls: 'sa se si so su',
+      words: 'sa-po|🐸 si-no|🔔 so-pa|🍲 so-fá|🛋️ sa-la-da|🥗 sa-pa-to|👞 se-te|7️⃣' },
+    { t: 'R', name: 'erre', anchor: '🐀 rato', letters: 'r', sylls: 'ra re ri ro ru',
+      words: 'ra-to|🐀 rei|🤴 ru-a|🛣️ ro-bô|🤖 rá-di-o|📻 rou-pa|👕 ri-o|🏞️ re-de|🥅' },
+    { t: 'C', name: 'cê', anchor: '🐴 cavalo', letters: 'c', sylls: 'ca co cu',
+      words: 'ca-ma|🛏️ co-po|🥤 co-co|🥥 bo-ca|👄 va-ca|🐄 ma-ca-co|🐵 pi-po-ca|🍿 su-co|🧃 cu-bo|🧊 ca-va-lo|🐴 sa-co-la|🛍️ ca-ne-ta|🖊️ fo-ca|🦭 fa-ca|🔪' },
+    { t: 'G', name: 'gê', anchor: '🐱 gato', letters: 'g', sylls: 'ga go gu',
+      words: 'ga-to|🐱 go-ta|💧 fo-go|🔥 ga-lo|🐓 a-mi-go|🤝 bi-go-de|🥸' },
+    { t: 'J', name: 'jota', anchor: '🐊 jacaré', letters: 'j', sylls: 'ja je ji jo ju',
+      words: 'ja-ne-la|🪟 ji-pe|🚙 bei-jo|💋 joi-a|💎 jo-go|🎮 ti-jo-lo|🧱 ja-bu-ti|🐢' },
+    { t: 'Z', name: 'zê', anchor: '🦓 zebra', letters: 'z', sylls: 'za ze zi zo zu',
+      words: 'bu-zi-na|📯 a-zei-te|🫒 a-ze-do|😖 do-ze|12' },
+    { t: 'X', name: 'xis', anchor: '☕ xícara', letters: 'x', sylls: 'xa xe xi xo xu',
+      words: 'pei-xe|🐟 li-xo|🗑️ cai-xa|📦 xa-le|🧣 ro-xo|🟣 a-ba-ca-xi|🍍 co-xa|🍗 be-xi-ga|🎈' },
+    { t: 'CH', letters: 'h', feat: ['ch'], sylls: 'cha che chi cho chu', anchor: '🌧️ chuva',
+      intro: 'C e H juntos fazem o som de chuva. Chá, chê, chi, chô, chu.',
+      words: 'chu-va|🌧️ cha-ve|🔑 bi-cho|🐛 chá|🍵 chi-ne-lo|🩴 mo-chi-la|🎒 ma-cha-do|🪓 bo-la-cha|🍪 cha-péu|🎩' },
+    { t: 'NH', feat: ['nh'], init: false, sylls: 'nha nhe nhi nho nhu', anchor: '🐔 galinha',
+      intro: 'N e H juntos fazem o som de galinha. Nhá, nhê, nhi, nhô, nhu.',
+      words: 'ga-li-nha|🐔 u-nha|💅 ba-nho|🛁 mi-nho-ca|🪱 so-nho|💤 jo-a-ni-nha|🐞 li-nha|🧵 ni-nho|🐣' },
+    { t: 'LH', feat: ['lh'], init: false, sylls: 'lha lhe lhi lho lhu', anchor: '🐑 ovelha',
+      intro: 'L e H juntos fazem o som de ovelha. Lhá, lhê, lhi, lhô, lhu.',
+      words: 'o-ve-lha|🐑 o-lho|👁️ fo-lha|🍃 a-be-lha|🐝 i-lha|🏝️ mi-lho|🌽 co-e-lho|🐰 jo-e-lho|🦵 a-lho|🧄 pi-lha|🔋 a-gu-lha|🪡' },
+    { t: 'aRa', big: 'aRa', feat: ['rv'], init: false, sylls: 'ara ere iri oro uru', anchor: '🦜 arara',
+      intro: 'Quando a letra R fica sozinha entre duas vogais, o som é fraquinho, como em arara.',
+      words: 'a-ra-ra|🦜 ja-ca-ré|🐊 co-ru-ja|🦉 pe-ra|🍐 ca-dei-ra|🪑 ba-ra-ta|🪳 ze-ro|0️⃣ a-ra-nha|🕷️ di-nhei-ro|💵 xí-ca-ra|☕' },
+    { t: 'RR SS', feat: ['dbl'], init: false, sylls: 'rra rre rri rro ssa sse ssi sso', anchor: '🚗 carro',
+      intro: 'Dois erres juntos fazem o som forte, como em carro. Dois esses juntos fazem o som de sapo, como em osso.',
+      words: 'ca-rro|🚗 ca-cho-rro|🐕 ga-rra-fa|🍾 to-rre|🗼 te-rra|🌍 se-rro-te|🪚 pá-ssa-ro|🐦 o-sso|🦴 ma-ssa|🍝 va-ssou-ra|🧹 pê-sse-go|🍑' },
+    { t: 'aSa', big: 'aSa', feat: ['sv'], init: false, sylls: 'asa ese isi oso usu', anchor: '🏠 casa',
+      intro: 'Quando a letra S fica sozinha entre duas vogais, ela faz som de Z, como em casa.',
+      words: 'ca-sa|🏠 ro-sa|🌹 va-so|🏺 ca-mi-sa|👔 te-sou-ra|✂️ ca-sa-co|🧥 ra-po-sa|🦊 mú-si-ca|🎵 mu-seu|🏛️ pa-ra-fu-so|🔩' },
+    { t: 'CE Ç', letters: 'ç', feat: ['cei'], init: false, sylls: 'ce ci ça ço çu', anchor: '🧅 cebola',
+      intro: 'A letra C antes de E e de I faz som de S, como em cebola. E o cê cedilha também faz som de S, como em palhaço.',
+      words: 'ce-bo-la|🧅 ci-ne-ma|🎬 ce-re-ja|🍒 ce-nou-ra|🥕 ci-da-de|🏙️ do-ce|🍭 pa-lha-ço|🤡 ta-ça|🏆' },
+    { t: 'GE GI', feat: ['gei'], init: false, sylls: 'ge gi', anchor: '🦒 girafa',
+      intro: 'A letra G antes de E e de I faz som de J, como em gelo e girafa.',
+      words: 'ge-lo|🧊 gi-ra-fa|🦒 ti-ge-la|🥣 re-ló-gio|⏰ pá-gi-na|📄 má-gi-co|🪄' },
+    { t: 'QU GU', letters: 'q', feat: ['qu'], init: false, sylls: 'que qui gue gui', anchor: '🧀 queijo',
+      intro: 'Q e U juntos fazem o som de queijo. G e U, antes de E e de I, fazem o som de foguete.',
+      words: 'quei-jo|🧀 ra-que-te|🏸 fo-gue-te|🚀 gui-ta-rra|🎸 á-guia|🦅 co-quei-ro|🌴' },
+    { t: 'ÃO', letters: 'ãõ', feat: ['nasal'], init: false, sylls: 'ão ã ãe', anchor: '✋ mão',
+      intro: 'O til deixa o som sair pelo nariz, como em mão, pão e maçã.',
+      words: 'mão|✋ pão|🍞 le-ão|🦁 a-vi-ão|✈️ ma-mãe|👩‍👧 ma-çã|🍎 li-mão|🍋 ba-lão|🎈 co-ra-ção|❤️ cão|🐶 bo-tão|🔘 sa-bão|🧼 pa-vão|🦚 tu-ba-rão|🦈 ca-mi-nhão|🚚' },
+    { t: 'AN AM', feat: ['codaN'], init: false, noSyl: true, anchor: '👼 anjo',
+      intro: 'As letras M e N no fim da sílaba deixam o som sair pelo nariz, como em anjo e bombom.',
+      words: 'an-jo|👼 den-te|🦷 on-da|🌊 pon-te|🌉 e-le-fan-te|🐘 bom-bom|🍫 ven-to|🌬️ um|1️⃣ cin-co|5️⃣ pu-dim|🍮 nu-vem|☁️ man-ga|🥭 la-ran-ja|🍊 mo-ran-go|🍓 pan-da|🐼 tin-ta|🎨 lâm-pa-da|💡 pin-guim|🐧' },
+    { t: 'AR AL AS', feat: ['codaRLS'], init: false, noSyl: true, anchor: '🚪 porta',
+      intro: 'As letras R, L e S também podem ficar no fim da sílaba, como em porta, sol e festa.',
+      words: 'por-ta|🚪 bar-co|⛵ ur-so|🐻 cir-co|🎪 for-mi-ga|🐜 tar-ta-ru-ga|🐢 sol|☀️ sal|🧂 a-nel|💍 jor-nal|📰 pas-tel|🥟 lá-pis|✏️ ô-ni-bus|🚌 ó-cu-los|👓 tê-nis|👟 co-lher|🥄 gar-fo|🍴 cal-ça|👖 bol-sa|👜 ces-ta|🧺 fes-ta|🎉 cas-te-lo|🏰 mos-ca|🪰 tam-bor|🥁 es-co-la|🏫' },
+    { t: 'BR PL', feat: ['cluster'], init: false, sylls: 'bra cra dra fra gra pra tra bla cla fla pla', anchor: '🍽️ prato',
+      intro: 'Às vezes duas consoantes ficam juntinhas, como em prato, flor e zebra.',
+      words: 'pra-to|🍽️ trem|🚆 bra-ço|💪 co-bra|🐍 ze-bra|🦓 ti-gre|🐯 dra-gão|🐉 flor|🌸 glo-bo|🌐 plan-ta|🌱 bi-ci-cle-ta|🚲 blu-sa|👚 li-vro|📕 es-tre-la|⭐ pe-dra|🪨 gri-lo|🦗 tra-tor|🚜 prai-a|🏖️ prin-ce-sa|👸 bru-xa|🧙 pre-sen-te|🎁' },
+  ];
+
+  // Frases: [texto, certo, errado1, errado2] — os errados obrigam a ler as duas palavras-chave.
+  const F = [
+    ['O gato bebe leite.', '🐱🥛', '🐶🥛', '🐱🐟'],
+    ['A menina come bolo.', '👧🎂', '👦🎂', '👧🍌'],
+    ['O sapo viu a lua.', '🐸🌙', '🐸☀️', '🦆🌙'],
+    ['O macaco come banana.', '🐵🍌', '🐵🍎', '🐴🍌'],
+    ['A vovó fez pipoca.', '👵🍿', '👴🍿', '👵🎂'],
+    ['O rato roeu o queijo.', '🐀🧀', '🐱🧀', '🐀🍞'],
+    ['O menino chuta a bola.', '👦⚽', '👦🪁', '🐶⚽'],
+    ['O cachorro pegou o osso.', '🐶🦴', '🐱🦴', '🐶⚽'],
+    ['A abelha gosta de flor.', '🐝🌸', '🦋🌸', '🐝🍯'],
+    ['O leão é o rei.', '🦁👑', '🐯👑', '🦁🎩'],
+    ['A girafa come folha.', '🦒🍃', '🐘🍃', '🦒🍌'],
+    ['O peixe mora no mar.', '🐟🌊', '🐦🌊', '🐟🏠'],
+    ['A coruja voa de noite.', '🦉🌙', '🦉☀️', '🦆🌙'],
+    ['O coelho come cenoura.', '🐰🥕', '🐰🍎', '🐴🥕'],
+    ['O papai dirige o carro.', '👨🚗', '👨🚲', '👩🚗'],
+    ['A mamãe lê um livro.', '👩📕', '👩📱', '👨📕'],
+    ['O urso gosta de mel.', '🐻🍯', '🐻🐟', '🐼🍯'],
+    ['O pato nada no lago.', '🦆💧', '🦆🌳', '🐸💧'],
+  ];
+
+  // Inglês: [english, português, emoji | cor | numeral]
+  const E = [
+    { t: 'animals', icon: '🐶', words: [['dog', 'cachorro', '🐶'], ['cat', 'gato', '🐱'], ['bird', 'pássaro', '🐦'], ['fish', 'peixe', '🐟'], ['cow', 'vaca', '🐄'], ['pig', 'porco', '🐷']] },
+    { t: 'colors', icon: '🎨', kind: 'swatch', words: [['red', 'vermelho', '#e53935'], ['blue', 'azul', '#1e88e5'], ['yellow', 'amarelo', '#fdd835'], ['green', 'verde', '#43a047'], ['black', 'preto', '#222'], ['white', 'branco', '#fff']] },
+    { t: 'numbers 1-5', icon: '🖐️', kind: 'num', words: [['one', 'um', '1'], ['two', 'dois', '2'], ['three', 'três', '3'], ['four', 'quatro', '4'], ['five', 'cinco', '5']] },
+    { t: 'food', icon: '🍎', words: [['apple', 'maçã', '🍎'], ['banana', 'banana', '🍌'], ['bread', 'pão', '🍞'], ['milk', 'leite', '🥛'], ['egg', 'ovo', '🥚'], ['cake', 'bolo', '🎂']] },
+    { t: 'family', icon: '👪', words: [['mom', 'mamãe', '👩'], ['dad', 'papai', '👨'], ['baby', 'bebê', '👶'], ['boy', 'menino', '👦'], ['girl', 'menina', '👧'], ['grandma', 'vovó', '👵']] },
+    { t: 'numbers 6-10', icon: '🔟', kind: 'num', words: [['six', 'seis', '6'], ['seven', 'sete', '7'], ['eight', 'oito', '8'], ['nine', 'nove', '9'], ['ten', 'dez', '10']] },
+    { t: 'body', icon: '👀', words: [['eye', 'olho', '👁️'], ['nose', 'nariz', '👃'], ['mouth', 'boca', '👄'], ['ear', 'orelha', '👂'], ['hand', 'mão', '✋'], ['foot', 'pé', '🦶']] },
+    { t: 'animals 2', icon: '🦁', words: [['horse', 'cavalo', '🐴'], ['duck', 'pato', '🦆'], ['monkey', 'macaco', '🐵'], ['lion', 'leão', '🦁'], ['rabbit', 'coelho', '🐰'], ['frog', 'sapo', '🐸']] },
+    { t: 'things', icon: '⚽', words: [['ball', 'bola', '⚽'], ['book', 'livro', '📕'], ['car', 'carro', '🚗'], ['house', 'casa', '🏠'], ['bed', 'cama', '🛏️'], ['key', 'chave', '🔑']] },
+    { t: 'colors 2', icon: '🌈', kind: 'swatch', words: [['orange', 'laranja', '#fb8c00'], ['purple', 'roxo', '#8e24aa'], ['pink', 'rosa', '#f06292'], ['brown', 'marrom', '#6d4c41']] },
+    { t: 'nature', icon: '🌳', words: [['sun', 'sol', '☀️'], ['moon', 'lua', '🌙'], ['star', 'estrela', '⭐'], ['tree', 'árvore', '🌳'], ['flower', 'flor', '🌸'], ['rain', 'chuva', '🌧️']] },
+    { t: 'clothes', icon: '👕', words: [['shirt', 'camisa', '👕'], ['shoe', 'sapato', '👞'], ['hat', 'chapéu', '🎩'], ['sock', 'meia', '🧦'], ['dress', 'vestido', '👗'], ['glove', 'luva', '🧤']] },
+    { t: 'feelings', icon: '😀', words: [['happy', 'feliz', '😀'], ['sad', 'triste', '😢'], ['angry', 'bravo', '😠'], ['tired', 'cansado', '😴'], ['scared', 'assustado', '😱'], ['sick', 'doente', '🤒']] },
+    { t: 'actions', icon: '🏃', words: [['run', 'correr', '🏃'], ['sleep', 'dormir', '🛌'], ['eat', 'comer', '🍽️'], ['drink', 'beber', '🥤'], ['swim', 'nadar', '🏊'], ['dance', 'dançar', '💃']] },
+    { t: 'food 2', icon: '🍦', words: [['water', 'água', '💧'], ['cheese', 'queijo', '🧀'], ['juice', 'suco', '🧃'], ['rice', 'arroz', '🍚'], ['chicken', 'frango', '🍗'], ['ice cream', 'sorvete', '🍦']] },
+    { t: 'animals 3', icon: '🐻', words: [['bear', 'urso', '🐻'], ['elephant', 'elefante', '🐘'], ['bee', 'abelha', '🐝'], ['butterfly', 'borboleta', '🦋'], ['snake', 'cobra', '🐍'], ['turtle', 'tartaruga', '🐢']] },
+  ];
+
+  const STICKERS = ('🦄 🐼 🦊 🐨 🐯 🦁 🐸 🐙 🦋 🐬 🦖 🐧 🦉 🐝 🐞 🐢 🦀 🐳 🦒 🦓 🐘 🦜 🐿️ 🦔 ' +
+    '🍓 🍉 🍍 🍒 🍩 🍪 🧁 🍭 🍦 🍕 🌮 🥨 ' +
+    '🚀 🚂 🚁 ⛵ 🚲 🛸 🎠 🎡 🎢 🏰 🎪 🗽 ' +
+    '🌈 ⭐ 🌙 ☀️ 🌻 🌵 🍄 🌊 ❄️ 🔥 💎 👑 ' +
+    '🎸 🥁 🎨 🎭 🧩 🪁 🎈 🎁 🏆 🧸 🤖 👽 🧚 🧜 🦸 🧙 🐉 🦕').split(' ');
+
+  G.ESCOLA_DATA = { R, F, E, STICKERS };
+})(typeof window !== 'undefined' ? window : globalThis);
