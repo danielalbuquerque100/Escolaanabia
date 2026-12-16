@@ -50,27 +50,48 @@
       v.pt = best(['pt-br', 'pt'], ['Google', 'Natural', 'Luciana', 'Francisca']);
       v.en = best(['en-us', 'en-gb', 'en'], ['Google US', 'Natural', 'Samantha', 'Aria', 'Jenny']);
     }
-    if (synth) { pickAll(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickAll); }
+    if (synth) { pickAll(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickAll); else synth.onvoiceschanged = pickAll; }
+    // Saúde da voz: se nenhuma fala começar de verdade, avisamos o adulto em vez de ficar mudo.
+    let worked = false, tries = 0;
+    function failed() { tries++; if (!worked && tries >= 2) document.dispatchEvent(new Event('novoice')); }
+    if (!synth && !FAST) setTimeout(() => document.dispatchEvent(new Event('novoice')), 0);
     function stop() { tok++; if (synth) try { synth.cancel(); } catch (e) { /* ignore */ } }
+    // iPhone/iPad só liberam a voz se a primeira fala começar dentro do toque: chamar no clique, sem esperar nada.
+    function unlock() {
+      if (!synth || FAST) return;
+      try { synth.cancel(); synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'pt-BR'; synth.speak(u); } catch (e) { /* ignore */ }
+    }
     function one(it) {
       return new Promise(res => {
         const u = new SpeechSynthesisUtterance(it.t); const isEn = it.l === 'en';
         u.lang = isEn ? 'en-US' : 'pt-BR'; const vo = isEn ? v.en : v.pt; if (vo) u.voice = vo;
-        u.rate = Math.max(0.5, (it.r || 1) * (isEn ? 0.85 : 0.95) * S.rate); u.pitch = 1.1;
-        let done = false; const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
-        u.onend = fin; u.onerror = fin;
-        const t = setTimeout(fin, 1500 + it.t.length * 120 / u.rate); // nunca trava se o navegador não avisar o fim
-        synth.speak(u);
+        u.rate = Math.max(0.5, (it.r || 1) * (isEn ? 0.85 : 0.95) * S.rate); u.pitch = 1.1; u.volume = 1;
+        let done = false, began = false;
+        const fin = ok => { if (done) return; done = true; clearTimeout(t); clearTimeout(t0); if (!ok && !began) failed(); res(); };
+        u.onstart = () => { began = true; worked = true; tries = 0; document.dispatchEvent(new Event('voiceok')); };
+        u.onend = () => fin(true); u.onerror = () => fin(false);
+        const t0 = setTimeout(() => { if (!began) fin(false); }, 4000); // não começou em 4 s: algo bloqueou
+        const t = setTimeout(() => fin(true), 4000 + it.t.length * 120 / u.rate); // nunca trava se o navegador não avisar o fim
+        try { if (synth.paused) synth.resume(); synth.speak(u); } catch (e) { fin(false); }
       });
     }
     async function speak(seq) {
+      const was = synth && (synth.speaking || synth.pending);
       stop(); const my = tok;
       if (!seq || !seq.length || FAST || !synth) return;
-      await wait(50);
+      if (was) { await wait(80); if (my !== tok) return; } // Chrome às vezes descarta a fala logo após cancelar
       for (const it of seq) { if (my !== tok) return; await one(it); }
     }
-    return { speak, stop, info: () => ({ any: !!synth, pt: v.pt && v.pt.name, en: v.en && v.en.name }) };
+    return { speak, stop, unlock, ok: () => worked, info: () => ({ any: !!synth, pt: v.pt && v.pt.name, en: v.en && v.en.name, all: synth ? synth.getVoices().length : 0 }) };
   })();
+
+  // Aviso para o adulto quando a voz não funciona (a criança não lê, então sem voz o app não serve).
+  document.addEventListener('novoice', () => {
+    if (document.getElementById('novoice')) return;
+    const b = document.createElement('button'); b.id = 'novoice'; b.textContent = '🔇 Sem voz? Toque aqui (adulto)';
+    b.onclick = () => { b.remove(); parents(); }; document.body.appendChild(b);
+  });
+  document.addEventListener('voiceok', () => { const b = document.getElementById('novoice'); if (b) b.remove(); });
 
   /* ---------- sons ---------- */
   const Sfx = (() => {
@@ -115,7 +136,7 @@
     screen('start', `
       <div class="owl big">🦉</div>
       <button class="go" data-go aria-label="Começar">▶</button>`);
-    on('[data-go]', () => { Sfx.ok(); home(true); });
+    on('[data-go]', () => { Voice.unlock(); Sfx.ok(); home(true); });
   }
 
   /* ---------- casa ---------- */
@@ -378,7 +399,14 @@
           <label class="chk"><input id="p-upper" type="checkbox" ${S.upper ? 'checked' : ''}> Palavras em LETRA MAIÚSCULA (desmarque quando ela já ler bem)</label>
           <label class="chk"><input id="p-unlock" type="checkbox" ${S.unlockAll ? 'checked' : ''}> Liberar todas as lições (pular o que ela já sabe)</label>
           <p><button class="btn" id="p-test">🔊 Testar vozes</button>
-          <small>Português: ${vi.pt || '<b>não encontrada</b>'} · Inglês: ${vi.en || '<b>não encontrada</b>'}${vi.any ? '' : ' · este navegador não tem voz'}</small></p>
+          <small>Português: ${vi.pt || '<b>não encontrada</b>'} · Inglês: ${vi.en || '<b>não encontrada</b>'} · vozes no aparelho: ${vi.all}${vi.any ? '' : ' · <b>este navegador não tem voz</b>'}</small></p>
+          <details ${Voice.ok() ? '' : 'open'}><summary><b>Não ouço a voz?</b></summary><ol>
+            <li>Abra o app no <b>Chrome</b> (Android) ou no <b>Safari</b> (iPhone/iPad). Dentro de outros apps (Claude, WhatsApp, Instagram) a voz costuma não funcionar.</li>
+            <li>Suba o volume de <b>mídia</b>. No iPhone, tire do modo silencioso (chave lateral).</li>
+            <li>Android: Configurações → Sistema → Idiomas → <b>Saída de texto para fala</b> → mecanismo <b>Google</b> → instalar dados de voz <b>Português (Brasil)</b> e <b>Inglês (EUA)</b>. Se não tiver, instale "Serviços de fala do Google" na Play Store.</li>
+            <li>iPhone/iPad: Ajustes → Acessibilidade → Conteúdo Falado → Vozes → baixe <b>Português (Brasil)</b> e <b>Inglês</b>.</li>
+            <li>Volte e toque em "Testar vozes". Se o número de vozes no aparelho for 0, o passo 3 ou 4 resolve.</li>
+          </ol></details>
         </section>
         <section><h2>Como usar</h2><ul>
           <li><b>Todo dia, pouco tempo.</b> A missão do dia são ${GOAL} lições (10 a 15 minutos). Constância vale mais que sessão longa.</li>
