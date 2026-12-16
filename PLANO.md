@@ -13,37 +13,17 @@ Este arquivo é o handoff: o planejamento está fechado, a construção continua
 - **Limitação conhecida:** voz sintética não pronuncia fonema isolado bem; por isso o som é ensinado via sílaba ("má, mê, mi, mô, mu") e palavra-âncora ("M de macaco").
 - **Privacidade:** nome da criança não fica no código; é digitado na área do adulto e salvo só no aparelho (`localStorage`).
 
-## Estado atual
+## Estado atual (itens 1–7 concluídos)
 
-| Arquivo | Estado |
-|---|---|
-| `js/data.js` | **Pronto.** Unidades de leitura, frases, temas de inglês, figurinhas. |
-| `js/lessons.js` | **Pronto.** Gera os passos de todas as lições (93 ler, 25 mat, 25 inglês). |
-| `tests/validate.mjs` | **Pronto e passando** (`node tests/validate.mjs` → OK). |
-| `js/app.js` | **Escrito, nunca executado.** Estado, voz, sons, telas (início, casa, mapa, lição, fim, álbum, área do adulto). |
-| `index.html`, `css/style.css` | **Faltam.** |
-| `sw.js`, `manifest.webmanifest`, ícones | **Faltam.** |
-| `tests/play.mjs` | **Falta.** |
-| Deploy | **Não feito** (precisa de confirmação do dono). |
+Tudo construído e testado: `index.html`, `css/style.css`, `js/*`, PWA (`sw.js`, manifest, ícones), `README.md`.
 
-## O que falta construir (em ordem)
+- `node tests/validate.mjs` → OK (278 palavras decodáveis, 33 mil exercícios gerados e conferidos).
+- `node tests/play.mjs` → OK (as 143 lições jogadas até o fim em celular 390×844 e tablet 1024×768; sem erros de console, sem conteúdo vazando da tela; trava/destrava, estrelas, figurinhas, missão do dia, área do adulto e "liberar tudo" verificados).
+- Modo real (com voz) sem erros; service worker registra e o app abre offline.
 
-1. **`index.html`** — `<div id="app"></div>`, viewport mobile, `lang="pt-BR"`, carrega `css/style.css`, `js/data.js`, `js/lessons.js`, `js/app.js` nessa ordem; link do manifest e `apple-touch-icon`.
-2. **`css/style.css`** — as classes já estão definidas em `js/app.js` (ler o arquivo para a lista exata). Requisitos:
-   - alvos de toque grandes (mín. 64px), funciona em celular em pé e tablet deitado (`100dvh`, `clamp()`), sem fonte externa (usar `ui-rounded, system-ui`);
-   - `.scr.upper .wd { text-transform: uppercase }` (palavras em maiúscula por padrão);
-   - cores por mundo: `.w-ler` quente (coral/laranja), `.w-mat` verde/teal, `.w-eng` roxo/azul;
-   - `.opt` como cartão branco com borda inferior grossa; estados `.yes` (verde), `.no` (apagado), `.shake`, `.used`;
-   - `.opts.c1/.c2/.c3` = colunas; `.bigword .sy0/.sy1` = sílabas em duas cores alternadas, `.lit` = destaque;
-   - `.items span.gone` = item riscado/apagado (subtração); `.items.ten` = grade de 5 colunas;
-   - `.node.cur` pulando, `.node.locked` cinza; `.world.pulse`; `.gear.hold` (anel de progresso de 1,5 s);
-   - `.confetti span` caindo; `.stars span.on` aparecendo em sequência; `.sticker.off` cinza.
-3. **`tests/play.mjs`** (Playwright já instalado no ambiente; `require('playwright')`): servir a pasta com `python3 -m http.server`, abrir `/?fast=1` (modo teste: sem voz nem esperas), tocar ▶, e jogar **uma lição inteira de cada mundo** clicando sempre no elemento com `data-ok="1"` (no passo `feed`: clicar em `.food` N vezes, N = texto de `.want`, depois `.okbtn`). Verificar: chega na tela `.end`, `localStorage['escola.v1']` tem estrelas, a lição seguinte destrava, zero erros no console. Jogar também uma lição errando de propósito para testar a refila. Tirar screenshots (celular 390×844 e tablet 1024×768) de casa, mapa, cada tipo de passo e fim, e **olhar as imagens** para corrigir layout.
-4. **PWA:** `manifest.webmanifest` (nome "Escola da Lila", `display: standalone`, orientação livre), `sw.js` com estratégia network-first e fallback em cache dos 5 arquivos, ícone SVG desenhado à mão (sem emoji) + PNG 192/512/180 gerados com Playwright.
-5. **Rodar tudo:** `node tests/validate.mjs` e `node tests/play.mjs` passando; corrigir os bugs que aparecerem em `js/app.js` (ele ainda não rodou nenhuma vez).
-6. **`README.md` curto** para o adulto: como abrir, como instalar na tela inicial, área do adulto (segurar ⚙️ por 1,5 s), rotina recomendada.
-7. **Commit e push** no branch `ccr-ef7ff503-0hjzri`.
-8. **Deploy** (pedir confirmação antes): site estático, sem dados pessoais. Opções já conectadas na conta: Vercel, Cloudflare Pages, Hostinger. Recomendado: Vercel ou Cloudflare Pages a partir deste repositório.
+Correções feitas durante a revisão: lição 🧩 das vogais repetia "uau" (agora monta letra por letra); unidades com poucas palavras completam com revisão de unidades anteriores, sem repetir; peças distratoras com o mesmo som da certa (SE × SSE) foram excluídas; formas faladas de sílabas com til/cedilha; layout de palavras longas, frases e comparações no celular.
+
+Pendente: item 8 (deploy público) só com confirmação do dono.
 
 ## Pontos que só dá para validar no aparelho real
 

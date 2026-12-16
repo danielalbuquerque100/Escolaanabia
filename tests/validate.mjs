@@ -71,6 +71,16 @@ for (const [w, list] of Object.entries({ ler, mat, eng })) {
           if (!(s.n >= 1 && s.n <= 10)) errs.push(`${at}: feed n=${s.n}`);
         } else if (s.type !== 'intro') errs.push(`${at}: tipo ${s.type}`);
       }
+      // Não repetir a mesma palavra no mesmo tipo de atividade dentro de uma lição de leitura.
+      if (/^l\d+[bc]$/.test(L.id)) {
+        const seenK = new Set();
+        for (const s of steps) {
+          if (s.type === 'intro' || (s.type === 'choose' && s.show && s.show.k === 'ear')) continue;
+          const k = s.type + ':' + s.after[0].t;
+          if (seenK.has(k)) errs.push(`ler/${L.id} (${L.label}): palavra repetida ${k}`);
+          seenK.add(k);
+        }
+      }
     }
   }
 }

@@ -189,16 +189,17 @@
   function itemsHTML(g) { let h = ''; for (let i = 0; i < g.n; i++) h += `<span class="${g.fade && i >= g.n - g.fade ? 'gone' : ''}">${g.e}</span>`; return `<span class="items ${g.n > 10 ? 'ten' : ''}">${h}</span>`; }
   function showHTML(s, step) {
     if (!s) return '';
-    if (s.k === 'word') return `<div class="bigword wd">${s.parts.map((p, i) => `<span class="sy${i % 2}">${p}</span>`).join('')}</div>`;
+    if (s.k === 'word') return `<div class="bigword wd" style="--len:${s.parts.join('').length}">${s.parts.map((p, i) => `<span class="sy${i % 2}">${p}</span>`).join('')}</div>`;
     if (s.k === 'text') return `<div class="bigtext ${s.cls || ''} ${s.cls ? 'wd' : ''}">${s.v}</div>` + (step.dots ? `<div class="dots">${step.dots.map(n => `<span>${'●'.repeat(n)}</span>`).join('<b>+</b>')}</div>` : '');
     if (s.k === 'emoji') return `<div class="bigem">${s.v}</div>`;
     if (s.k === 'groups') return `<div class="groups">${s.v.map(g => (g.op ? `<span class="op">${g.op}</span>` : itemsHTML(g))).join('')}</div>`;
     if (s.k === 'ear') return `<button class="ear" data-act="rep" aria-label="Ouvir de novo">🔊</button>`;
     return '';
   }
+  const graphemes = v => { try { return [...new Intl.Segmenter().segment(v)].length; } catch (e) { return [...v].length; } };
   function optHTML(o, i) {
-    const inner = o.k === 'emoji' ? `<span class="em">${o.v}</span>` : o.k === 'swatch' ? `<span class="sw" style="background:${o.v}"></span>`
-      : o.k === 'items' ? itemsHTML(o.v) : `<span class="tx ${o.k === 'num' ? 'num' : 'wd'}">${o.v}</span>`;
+    const inner = o.k === 'emoji' ? `<span class="em ${graphemes(o.v) > 1 ? 'multi' : ''}">${o.v}</span>` : o.k === 'swatch' ? `<span class="sw" style="background:${o.v}"></span>`
+      : o.k === 'items' ? itemsHTML(o.v) : `<span class="tx ${o.k === 'num' ? 'num' : 'wd'}" style="--len:${Math.max(3, o.v.length)}">${o.v}</span>`;
     return `<button class="opt k-${o.k}" data-i="${i}" ${o.ok ? 'data-ok="1"' : ''}>${inner}</button>`;
   }
 
@@ -269,21 +270,26 @@
         <div class="slots wd">${cur.parts.map(() => '<span class="slot"></span>').join('')}</div></div>
         <div class="opts pieces">${cur.pool.map((p, i) => `<button class="opt k-word" data-i="${i}" data-p="${p}"><span class="tx wd">${p}</span></button>`).join('')}</div>`;
       const slots = stage.querySelectorAll('.slot');
+      // marca qual peça é a próxima (só no modo de teste automático)
+      const mark = () => {
+        if (!FAST) return;
+        let marked = false;
+        stage.querySelectorAll('.opt').forEach(b => { delete b.dataset.ok; if (!marked && !b.disabled && b.dataset.p === cur.parts[pos]) { b.dataset.ok = '1'; marked = true; } });
+      };
       on('.opt', el => {
         if (busy || el.disabled) return;
         const p = el.dataset.p;
         if (p === cur.parts[pos]) {
           el.disabled = true; el.classList.add('used'); slots[pos].textContent = p; slots[pos].classList.add('full'); pos++;
+          mark();
           if (pos === cur.parts.length) hit(); else { Sfx.tap(); Voice.speak([pt(LES.saySyl(p))]); }
         } else { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); miss(); Voice.speak([pt(LES.saySyl(p))]); }
       }, stage);
-      // marca qual peça é a próxima (usado só pelo teste automático)
-      const mark = () => stage.querySelectorAll('.opt').forEach(b => { if (!b.disabled && b.dataset.p === cur.parts[pos] && !stage.querySelector('.opt[data-ok]:not(:disabled)')) b.dataset.ok = '1'; else if (b.disabled) delete b.dataset.ok; });
-      if (FAST) { mark(); stage.addEventListener('click', () => setTimeout(mark, 0)); }
+      mark();
     }
     function rIntro() {
       const vis = cur.swatch ? `<div class="sw bigsw" style="background:${cur.swatch}"></div>` : (cur.emoji ? `<div class="bigem">${cur.emoji}</div>` : '');
-      stage.innerHTML = `<div class="show intro">${cur.big ? `<div class="bigletter">${cur.big}</div>` : ''}${vis}
+      stage.innerHTML = `<div class="show intro">${cur.big ? `<div class="bigletter" style="--len:${Math.max(3, cur.big.length)}">${cur.big}</div>` : ''}${vis}
         <div class="taps">${(cur.taps || []).map((t, i) => `<button class="chip ${t.word ? 'wd' : ''}" data-t="${i}">${t.label}</button>`).join('')}</div></div>
         <div class="opts"><button class="opt nextbtn" data-ok="1" aria-label="Continuar">➡️</button></div>`;
       on('.chip', el => { Sfx.tap(); Voice.speak(cur.taps[+el.dataset.t].say); }, stage);

@@ -17,7 +17,7 @@
   const allWords = units.flatMap(u => u.words);
   const wordsUpTo = i => units.slice(0, i + 1).flatMap(u => u.words);
 
-  const SAY = { a: 'á', e: 'é', o: 'ó', que: 'quê', gue: 'guê', ça: 'sá', ço: 'sô', çu: 'su', ce: 'cê', ge: 'gê' };
+  const SAY = { a: 'á', e: 'é', o: 'ó', que: 'quê', gue: 'guê', ça: 'sá', ço: 'sô', çu: 'su', ce: 'cê', ge: 'gê', 'çã': 'sã' };
   // Forma falada de uma sílaba isolada (evita o leitor de voz dizer "de" como "dji" etc.)
   function saySyl(s) {
     if (SAY[s]) return SAY[s];
@@ -90,7 +90,8 @@
     };
   }
   function sBuild(u, word) {
-    const pool = [...u.sylls, ...u.words.flatMap(w => w.parts)].filter(p => !word.parts.includes(p) && p.length <= 4);
+    const keys = new Set(word.parts.map(p => soundKey(plain(p))));
+    const pool = [...u.sylls, ...u.words.flatMap(w => w.parts)].filter(p => !word.parts.includes(p) && !keys.has(soundKey(plain(p))) && p.length <= 4);
     const extra = [...new Set(shuffle(pool))].slice(0, word.parts.length > 3 ? 1 : 2);
     return {
       type: 'build', emoji: word.e, parts: word.parts, pool: shuffle([...word.parts, ...extra]),
@@ -130,18 +131,26 @@
     }
     return steps;
   }
+  // n palavras distintas: primeiro as da unidade, completando com as de unidades anteriores (revisão).
+  function pick(u, n, filter = () => true) {
+    const own = shuffle(u.words.filter(filter)).slice(0, n);
+    const seen = new Set(own.map(w => w.w));
+    const old = shuffle(wordsUpTo(u.i - 1).filter(w => filter(w) && !seen.has(w.w)));
+    return own.concat(old.slice(0, n - own.length));
+  }
   function lerB(u) {
-    const multi = u.words.filter(w => w.parts.length > 1);
-    return [...sample(multi, 5).map(w => sBuild(u, w)), ...sample(u.words, 3).map(w => sHearWord(u, w))];
+    // Nas vogais não há sílabas para montar: monta letra por letra (o-i, e-u, a-u...).
+    const build = u.vowels ? sample(u.words.map(w => ({ ...w, parts: w.w.split('') })), 5) : pick(u, 5, w => w.parts.length > 1);
+    return [...build.map(w => sBuild(u, w)), ...pick(u, 3).map(w => sHearWord(u, w))];
   }
   function lerC(u) {
-    const ws = sample(u.words, 6);
-    if (u.i > 0) ws.push(...sample(wordsUpTo(u.i - 1), 2));
+    const ws = pick(u, 6);
+    if (u.i > 0) { const seen = new Set(ws.map(w => w.w)); ws.push(...shuffle(wordsUpTo(u.i - 1).filter(w => !seen.has(w.w))).slice(0, 2)); }
     return shuffle(ws).map((w, k) => sRead(u, w, k === 0));
   }
   function lerF(k) {
     return D.F.slice(k * 6, k * 6 + 6).map(([text, ok, d1, d2], i) => ({
-      type: 'choose', say: [pt(i === 0 ? 'Leia a frase e toque no desenho certo.' : 'Leia!')],
+      type: 'choose', say: [pt(i === 0 ? 'Leia a frase e toque no desenho certo.' : 'Leia!')], cols: 1,
       show: { k: 'text', v: text, cls: 'sent' },
       opts: shuffle([{ k: 'emoji', v: ok, ok: true }, { k: 'emoji', v: d1 }, { k: 'emoji', v: d2 }]),
       after: [pt(text)],
