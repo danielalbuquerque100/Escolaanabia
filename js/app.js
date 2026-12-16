@@ -36,19 +36,25 @@
     function pickAll() {
       if (!synth) return;
       const all = synth.getVoices() || []; const norm = l => (l || '').replace('_', '-').toLowerCase();
-      const best = (langs, names) => {
+      const best = (langs, chosen) => {
         let b = null, bs = -1;
         for (const x of all) {
-          const l = norm(x.lang); let s = -1;
-          langs.forEach((p, i) => { if (l.startsWith(p)) s = Math.max(s, (langs.length - i) * 10); });
-          if (s < 0) continue;
-          names.forEach(n => { if (x.name.includes(n)) s += 5; });
-          if (s > bs) { bs = s; b = x; }
+          const l = norm(x.lang); let sc = -1;
+          langs.forEach((p, i) => { if (l.startsWith(p)) sc = Math.max(sc, (langs.length - i) * 10); });
+          if (sc < 0) continue;
+          if (chosen && x.name === chosen) return x; // escolhida pelo adulto
+          if (/natural|neural|online|premium|enhanced|aprimorad|melhorad/i.test(x.name)) sc += 8;
+          if (/google/i.test(x.name)) sc += 5;
+          if (/luciana|francisca|thalita|fernanda|samantha|jenny|aria|ava|allison/i.test(x.name)) sc += 4;
+          if (x.localService === false) sc += 3;
+          if (/espeak|compact|robot/i.test(x.name)) sc -= 15;
+          if (sc > bs) { bs = sc; b = x; }
         }
         return b;
       };
-      v.pt = best(['pt-br', 'pt'], ['Google', 'Natural', 'Luciana', 'Francisca']);
-      v.en = best(['en-us', 'en-gb', 'en'], ['Google US', 'Natural', 'Samantha', 'Aria', 'Jenny']);
+      v.pt = best(['pt-br', 'pt'], S.vPt);
+      v.en = best(['en-us', 'en-gb', 'en'], S.vEn);
+      v.list = all;
     }
     if (synth) { pickAll(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickAll); else synth.onvoiceschanged = pickAll; }
     // Saúde da voz: se nenhuma fala começar de verdade, avisamos o adulto em vez de ficar mudo.
@@ -65,7 +71,7 @@
       return new Promise(res => {
         const u = new SpeechSynthesisUtterance(it.t); const isEn = it.l === 'en';
         u.lang = isEn ? 'en-US' : 'pt-BR'; const vo = isEn ? v.en : v.pt; if (vo) u.voice = vo;
-        u.rate = Math.max(0.5, (it.r || 1) * (isEn ? 0.85 : 0.95) * S.rate); u.pitch = 1.1; u.volume = 1;
+        u.rate = Math.max(0.5, (it.r || 1) * (isEn ? 0.9 : 1) * S.rate); u.pitch = 1; u.volume = 1;
         let done = false, began = false;
         const fin = ok => { if (done) return; done = true; clearTimeout(t); clearTimeout(t0); if (!ok && !began) failed(); res(); };
         u.onstart = () => { began = true; worked = true; tries = 0; document.dispatchEvent(new Event('voiceok')); };
@@ -82,7 +88,7 @@
       if (was) { await wait(80); if (my !== tok) return; } // Chrome às vezes descarta a fala logo após cancelar
       for (const it of seq) { if (my !== tok) return; await one(it); }
     }
-    return { speak, stop, unlock, ok: () => worked, info: () => ({ any: !!synth, pt: v.pt && v.pt.name, en: v.en && v.en.name, all: synth ? synth.getVoices().length : 0 }) };
+    return { speak, stop, unlock, repick: pickAll, voices: lang => (v.list || []).filter(x => (x.lang || '').toLowerCase().replace('_', '-').startsWith(lang)), ok: () => worked, info: () => ({ any: !!synth, pt: v.pt && v.pt.name, en: v.en && v.en.name, all: synth ? synth.getVoices().length : 0 }) };
   })();
 
   // Aviso para o adulto quando a voz não funciona (a criança não lê, então sem voz o app não serve).
@@ -398,6 +404,8 @@
           <label>Velocidade da voz <input id="p-rate" type="range" min="0.7" max="1.2" step="0.05" value="${S.rate}"></label>
           <label class="chk"><input id="p-upper" type="checkbox" ${S.upper ? 'checked' : ''}> Palavras em LETRA MAIÚSCULA (desmarque quando ela já ler bem)</label>
           <label class="chk"><input id="p-unlock" type="checkbox" ${S.unlockAll ? 'checked' : ''}> Liberar todas as lições (pular o que ela já sabe)</label>
+          <label>Voz em português <select id="p-vpt"><option value="">Automática (a melhor encontrada)</option>${Voice.voices('pt').map(x => `<option ${S.vPt === x.name ? 'selected' : ''}>${x.name.replace(/</g, '&lt;')}</option>`).join('')}</select></label>
+          <label>Voz em inglês <select id="p-ven"><option value="">Automática (a melhor encontrada)</option>${Voice.voices('en').map(x => `<option ${S.vEn === x.name ? 'selected' : ''}>${x.name.replace(/</g, '&lt;')}</option>`).join('')}</select></label>
           <p><button class="btn" id="p-test">🔊 Testar vozes</button>
           <small>Português: ${vi.pt || '<b>não encontrada</b>'} · Inglês: ${vi.en || '<b>não encontrada</b>'} · vozes no aparelho: ${vi.all}${vi.any ? '' : ' · <b>este navegador não tem voz</b>'}</small></p>
           <details ${Voice.ok() ? '' : 'open'}><summary><b>Não ouço a voz?</b></summary><ol>
@@ -422,6 +430,8 @@
     $('#p-rate').oninput = e => { S.rate = +e.target.value; save(); };
     $('#p-upper').onchange = e => { S.upper = e.target.checked; save(); };
     $('#p-unlock').onchange = e => { S.unlockAll = e.target.checked; save(); };
+    $('#p-vpt').onchange = e => { S.vPt = e.target.value; save(); Voice.repick(); Voice.speak([pt('Oi! Eu sou a Lila. Má, mê, mi, mô, mu. Macaco.')]); };
+    $('#p-ven').onchange = e => { S.vEn = e.target.value; save(); Voice.repick(); Voice.speak([{ t: 'Hello! The cat is happy.', l: 'en' }]); };
     $('#p-test').onclick = () => Voice.speak([pt('Oi! Eu sou a Lila. Má, mê, mi, mô, mu.'), { t: 'Hello! The cat is happy.', l: 'en' }]);
     $('#p-reset').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'Tem certeza? Toque de novo para apagar'; return; } { S = Object.assign({}, DEF, { name: S.name, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 } }); save(); home(); } };
     on('[data-home]', () => home());
