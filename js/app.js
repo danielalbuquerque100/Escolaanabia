@@ -395,7 +395,7 @@
     $('#p-upper').onchange = e => { S.upper = e.target.checked; save(); };
     $('#p-unlock').onchange = e => { S.unlockAll = e.target.checked; save(); };
     $('#p-test').onclick = () => Voice.speak([pt('Oi! Eu sou a Lila. Má, mê, mi, mô, mu.'), { t: 'Hello! The cat is happy.', l: 'en' }]);
-    $('#p-reset').onclick = () => { if (confirm('Apagar todo o progresso deste aparelho?')) { S = Object.assign({}, DEF, { name: S.name, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 } }); save(); home(); } };
+    $('#p-reset').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'Tem certeza? Toque de novo para apagar'; return; } { S = Object.assign({}, DEF, { name: S.name, stars: {}, stickers: [], streak: { last: '', count: 0 }, today: { date: '', n: 0 } }); save(); home(); } };
     on('[data-home]', () => home());
   }
 
