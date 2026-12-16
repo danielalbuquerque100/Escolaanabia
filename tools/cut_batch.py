@@ -74,6 +74,27 @@ def quiet(lo, hi, g):
     pen = np.abs(np.arange(i0, i0 + len(seg)) / 100 - g) * 4  # leve preferência pelo meio
     return (i0 + int(np.argmin(db + pen))) / 100
 
+# trechos de silêncio (abaixo do pico - 30 dB): a pausa mais longa perto do palpite é a fronteira
+qdb = 20 * np.log10(env); qpk = np.percentile(qdb, 95); qq = qdb < qpk - 30; qruns = []; _i = 0
+while _i < len(qq):
+    if qq[_i]:
+        _j = _i
+        while _j < len(qq) and qq[_j]: _j += 1
+        qruns.append((_i / 100, _j / 100)); _i = _j
+    else: _i += 1
+def longest(g, floor, win=0.6):
+    best = None
+    for a_, b_ in qruns:
+        m = (a_ + b_) / 2
+        if m <= floor or abs(m - g) > win or b_ - a_ < 0.04: continue
+        sc = (b_ - a_) - 0.3 * abs(m - g)
+        if best is None or sc > best[0]: best = (sc, m)
+    return best[1] if best else None
+def pause_at(t):
+    for a_, b_ in qruns:
+        if a_ - 0.01 <= t <= b_ + 0.01: return b_ - a_
+    return 0.0
+
 # fronteira entre frase i e i+1
 def guess(i):
     a = last[i]; b = first[i + 1]
@@ -95,7 +116,8 @@ for i in range(len(items) - 1):
     # ponto de menor energia entre o fim de uma frase e o começo da próxima
     lo, hi = (min(a, b), max(a, b)) if a is not None and b is not None else (g - 0.25, g + 0.25)
     lo, hi = max(lo - 0.12, cuts[-1] + 0.05), hi + 0.12
-    c = quiet(lo, hi, g)
+    c = longest(g, cuts[-1] + 0.05)
+    if c is None: c = quiet(lo, hi, g)
     cuts.append(max(c, cuts[-1] + 0.05))
 cuts.append(dur)
 
@@ -116,6 +138,11 @@ for i, it in enumerate(items):
     whole = bool(mine) and min(st for st, _ in mine) >= s - 0.08 and max(en for _, en in mine) <= e + 0.08
     entry = {'k': it['k'], 't': it['t'], 'file': f, 'got': got.strip(), 'ratio': round(ratio, 2), 'dur': round(e - s, 2),
              'aligned': first[i] is not None, 'whole': bool(whole), 'intrude': intrude}
-    good = (whole and not intrude and (ratio >= 0.4 or len(''.join(toks(it['t']))) <= 3)) or ratio >= 0.8
+    # o trecho parece mais com esta frase do que com as vizinhas? (pega corte deslocado)
+    nb = max([SequenceMatcher(a=''.join(toks(items[j]['t'])), b=''.join(toks(got))).ratio() for j in (i - 1, i + 1) if 0 <= j < len(items)] or [0])
+    pl = min(pause_at(s) if i > 0 else 9, pause_at(e) if i + 1 < len(items) else 9)
+    entry['pause'] = round(pl, 2); entry['nb'] = round(nb, 2)
+    short = len(''.join(toks(it['t']))) <= 4
+    good = ratio >= 0.8 or (ratio >= 0.5 and ratio >= nb) or (pl >= 0.2 and ratio >= nb and (ratio >= 0.3 or short))
     (res['ok'] if good else res['bad']).append(entry)
 print(json.dumps(res, ensure_ascii=False))
